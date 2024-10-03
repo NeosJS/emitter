@@ -40,6 +40,7 @@ import NeosEmitter from '@neosjs/emitter'
 const emitter = new NeosEmitter({
   channelName: 'neosjs', // 通道名称(默认值：@neosjs-broadcast-emitterevent)
   broadcast: true, // 是否开启广播(多窗口同步消息)
+  debug: true, // 是否开启调试(默认值：false)
 })
 
 // 窗口B订阅、监听事件
@@ -60,6 +61,7 @@ emitter.emit('test', 'hello world')
 | `options`             | 配置项       | `EmitterOptions` | `{}`                             |
 | `options.channelName` | 通道名称     | `string`         | `@neosjs-broadcast-emitterevent` |
 | `options.broadcast`   | 是否开启广播 | `boolean`        | `false`                          |
+| `options.debug`       | 是否开启调试 | `boolean`        | `false`                          |
 
 ## 方法
 
