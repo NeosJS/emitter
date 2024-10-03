@@ -26,7 +26,8 @@ export default defineBuildConfig(<BuildConfig>{
     cjsBridge: true, // CommonJS 桥接
     inlineDependencies: true, // 内联依赖
     output: {
-      banner: BANNER
+      banner: BANNER,
+      exports: 'named'
     },
     esbuild: { // esbuild 配置
       target: 'esnext', // 目标环境
