@@ -19,7 +19,8 @@ export default class NeosEmitter<Events extends Record<EventType, unknown>> {
   private static broadcast: boolean = false // 是否开启广播通道
   private static broadcastChannel: BroadcastChannel // 广播通道
   private static all: EventHandlerMap<any> | undefined = new Map() // 事件监听
-
+  public version: string = '__VERSION__'
+  public release_time: string = '__RELEASE_TIME__'
   constructor(options?: EmitterOptions) {
     NeosEmitter.broadcast = options?.broadcast ?? false // 是否开启广播通道
     const channelName = options?.channelName ?? '@neosjs-broadcast-emitterevent' // 广播通道名称
