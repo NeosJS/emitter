@@ -13,6 +13,7 @@ export type GenericEventHandler = | Handler<any> | WildcardHandler<any>
 export interface EmitterOptions {
   broadcast?: boolean
   channelName?: string
+  debug?: boolean
 }
 
 export default class NeosEmitter<Events extends Record<EventType, unknown>> {
@@ -21,32 +22,56 @@ export default class NeosEmitter<Events extends Record<EventType, unknown>> {
   private static all: EventHandlerMap<any> | undefined = new Map() // 事件监听
   public version: string = '__VERSION__'
   public release_time: string = '__RELEASE_TIME__'
+  public debug: boolean = false
   constructor(options?: EmitterOptions) {
-    NeosEmitter.broadcast = options?.broadcast ?? false // 是否开启广播通道
+    NeosEmitter.broadcast = (options?.broadcast ?? false) && NeosEmitter.isSupported() // 是否开启广播通道
     const channelName = options?.channelName ?? '@neosjs-broadcast-emitterevent' // 广播通道名称
-    if (NeosEmitter.broadcast) {
-      NeosEmitter.broadcastChannel = new BroadcastChannel(`${channelName}`)
-      NeosEmitter.broadcastChannel.onmessage = (msg: any) => {
-        const { type, data } = msg.data
-        NeosEmitter.trigger(type, data)
-      }
-      NeosEmitter.broadcastChannel.onmessageerror = (err: any) => {
-        throw new Error(`BroadcastChannel Error: ${err}`)
-      }
-    }
+    NeosEmitter.broadcast && NeosEmitter.onBroadcastChannelMessage(channelName)
+    this.debug = options?.debug ?? false
     return this
   }
 
-  private static trigger(type: any, evt?: any): void {
+  private static isSupported(): boolean {
+    return window && 'BroadcastChannel' in window
+  }
+
+  private static trigger(type: string | symbol, data?: any): void {
     let handlers = NeosEmitter.all!.get(type)
     if (handlers) {
-      ;(handlers as any).slice().forEach((handler: any) => handler(evt as any))
+      ;(handlers as any).slice().forEach((handler: any) => handler(data as any))
     }
 
     handlers = NeosEmitter.all!.get('*')
     if (handlers) {
-      ;(handlers as any).slice().forEach((handler: any) => handler(type, evt as any))
+      ;(handlers as any).slice().forEach((handler: any) => handler(type, data as any))
     }
+  }
+
+  private static onBroadcastChannelMessage(channelName: string): void {
+    NeosEmitter.broadcastChannel = new BroadcastChannel(`${channelName}`)
+    NeosEmitter.broadcastChannel.onmessage = (msg: any) => {
+      const { type, data } = msg.data
+      NeosEmitter.trigger(type, data)
+    }
+    NeosEmitter.broadcastChannel.onmessageerror = (err: any) => {
+      throw new Error(`BroadcastChannel Error: ${err}`)
+    }
+  }
+
+  private static logger(type: string, eventName: string | symbol, data?: any): void {
+    if (typeof data === 'object') {
+      data = JSON.stringify(data)
+    }
+
+    if (typeof eventName === 'symbol') eventName = eventName.toString()
+    const currentTime = new Date()
+    const logTime = `${currentTime.getHours()}:${currentTime.getMinutes()}:${currentTime.getSeconds()}.${currentTime.getMilliseconds()}`
+    const eventData = data ? `Data: ${data}` : ''
+    console.log(
+      `%c ${logTime} NeosEmitter:${type} %c EventName: ${eventName} ${eventData ? `, EventData: ${data}` : ''}`,
+      `background:#19be6b;border:1px solid #19be6b; padding: 1px; border-radius: 2px 0 0 2px; color: #fff;`,
+      `border:1px solid #19be6b; padding: 1px; border-radius: 0 2px 2px 0; color: #19be6b;`
+    )
   }
 
   /**
@@ -68,6 +93,7 @@ export default class NeosEmitter<Events extends Record<EventType, unknown>> {
     } else {
       NeosEmitter.all!.set(type, [handler] as EventHandlerList<Events[keyof Events]>)
     }
+    if (this.debug) NeosEmitter.logger('Subscribe', type)
     return this
   }
 
@@ -78,8 +104,8 @@ export default class NeosEmitter<Events extends Record<EventType, unknown>> {
    * @param handler
    */
   public once<Key extends keyof Events>(type: Key, handler: Handler<Events[Key]>): any {
-    const wrapped = (evt: Events[Key]): any => {
-      handler(evt)
+    const wrapped = (data: Events[Key]): any => {
+      handler(data)
       return this.off(type, wrapped)
     }
     return this.on(type, wrapped)
@@ -93,20 +119,21 @@ export default class NeosEmitter<Events extends Record<EventType, unknown>> {
    * 发布事件
    *
    * @param type
-   * @param evt
+   * @param data
    */
-  public emit<Key extends keyof Events>(type: Key, evt?: Events[Key]): any {
+  public emit<Key extends keyof Events>(type: Key, data?: Events[Key]): any {
     if (typeof type !== 'string' && typeof type !== 'symbol') {
       throw new TypeError('Event type must be a string or symbol')
     }
 
-    NeosEmitter.trigger(type, evt)
-    NeosEmitter.broadcast && NeosEmitter.broadcastChannel.postMessage({ type, data: evt })
+    NeosEmitter.trigger(type, data)
+    NeosEmitter.broadcast && NeosEmitter.broadcastChannel.postMessage({ type, data })
+    if (this.debug) NeosEmitter.logger('Dispatch', type, data)
     return this
   }
 
-  public dispatch<Key extends keyof Events>(type: Key, evt?: Events[Key]): any {
-    return this.emit(type, evt)
+  public dispatch<Key extends keyof Events>(type: Key, data?: Events[Key]): any {
+    return this.emit(type, data)
   }
 
   /**
