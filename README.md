@@ -72,6 +72,15 @@ emitter.emit('test', 'hello world')
 | `event`    | 事件名称   | `string`   |
 | `listener` | 事件监听器 | `Function` |
 
+### `once(event: string, listener: Function)`
+
+订阅一次事件
+
+| 参数       | 说明       | 类型       |
+| ---------- | ---------- | ---------- |
+| `event`    | 事件名称   | `string`   |
+| `listener` | 事件监听器 | `Function` |
+
 ### `emit(event: string, data: any)`
 
 发布事件
