@@ -1,0 +1,74 @@
+{
+  "name": "@neosjs/template",
+  "type": "module",
+  "version": "1.0.0",
+  "packageManager": "pnpm@9.9.0",
+  "description": "_description_",
+  "author": "听着情歌流泪",
+  "license": "MIT",
+  "homepage": "https://docs.neosjs.com",
+  "keywords": [
+    "neosjs",
+    "neos"
+  ],
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "main": "./dist/index.mjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "*": [
+        "./dist/*",
+        "./dist/index.d.ts"
+      ]
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=18.18.0",
+    "pnpm": ">=8.10.0"
+  },
+  "scripts": {
+    "build": "unbuild",
+    "dev": "unbuild --stub",
+    "lint": "eslint .",
+    "prepublishOnly": "pnpm build",
+    "release": "release && npm publish",
+    "start": "esno src/index.ts",
+    "test": "vitest",
+    "typecheck": "tsc --noEmit",
+    "prepare": "simple-git-hooks"
+  },
+  "devDependencies": {
+    "@neosjs/eslint-config": "latest",
+    "@types/node": "^22.5.4",
+    "eslint": "^9.9.0",
+    "eslint-plugin-format": "^0.1.2",
+    "esno": "^4.7.0",
+    "lint-staged": "^15.2.10",
+    "pnpm": "^9.9.0",
+    "simple-git-hooks": "^2.11.1",
+    "typescript": "^5.5.4",
+    "unbuild": "^2.0.0",
+    "vitest": "^2.0.5"
+  },
+  "simple-git-hooks": {
+    "pre-commit": "pnpm lint-staged"
+  },
+  "lint-staged": {
+    "*": "eslint --fix"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
+}
