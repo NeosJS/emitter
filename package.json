@@ -1,15 +1,20 @@
 {
-  "name": "@neosjs/template",
+  "name": "@neosjs/emitter",
   "type": "module",
   "version": "1.0.0",
   "packageManager": "pnpm@9.9.0",
-  "description": "_description_",
+  "description": "事件订阅/发布器，可实现多窗口同步消息",
   "author": "听着情歌流泪",
   "license": "MIT",
-  "homepage": "https://docs.neosjs.com",
+  "homepage": "https://docs.neosjs.com/emitter",
   "keywords": [
     "neosjs",
-    "neos"
+    "neos",
+    "emitter",
+    "eventemitter",
+    "events",
+    "subscribe",
+    "dispatch"
   ],
   "sideEffects": false,
   "exports": {
@@ -35,7 +40,7 @@
   ],
   "engines": {
     "node": ">=18.18.0",
-    "pnpm": ">=8.10.0"
+    "pnpm": ">=9.10.0"
   },
   "scripts": {
     "build": "unbuild",
