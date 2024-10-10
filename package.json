@@ -1,7 +1,7 @@
 {
   "name": "@neosjs/emitter",
   "type": "module",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "packageManager": "pnpm@9.10.0",
   "description": "事件订阅/发布器，可实现多窗口同步消息",
   "author": "听着情歌流泪",
