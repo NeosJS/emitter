@@ -19,14 +19,14 @@ export interface EmitterOptions {
 export default class NeosEmitter<Events extends Record<EventType, unknown>> {
   private static broadcast: boolean = false // 是否开启广播通道
   private static broadcastChannel: BroadcastChannel // 广播通道
-  private all: EventHandlerMap<any> | undefined = new Map() // 事件监听
+  private static allEvents: EventHandlerMap<any> | undefined = new Map() // 事件监听
   public version: string = '__VERSION__'
   public release_time: string = '__RELEASE_TIME__'
   public debug: boolean = false
   constructor(options?: EmitterOptions) {
     NeosEmitter.broadcast = (options?.broadcast ?? false) && NeosEmitter.isSupported() // 是否开启广播通道
     const channelName = options?.channelName ?? '@neosjs-broadcast-emitterevent' // 广播通道名称
-    NeosEmitter.broadcast && this.onBroadcastMessage(channelName)
+    NeosEmitter.broadcast && NeosEmitter.onBroadcastMessage(channelName)
     this.debug = options?.debug ?? false
     return this
   }
@@ -35,23 +35,23 @@ export default class NeosEmitter<Events extends Record<EventType, unknown>> {
     return window && 'BroadcastChannel' in window
   }
 
-  private trigger<Key extends keyof Events>(type: Key, data?: Events[Key]): void {
-    let handlers = this.all!.get(type)
+  private static trigger<Events extends Record<EventType, unknown>>(type: keyof Events, data?: Events[keyof Events]): void {
+    let handlers = NeosEmitter.allEvents!.get(type)
     if (handlers) {
       ;(handlers as any).slice().forEach((handler: any) => handler(data as any))
     }
 
-    handlers = this.all!.get('*')
+    handlers = NeosEmitter.allEvents!.get('*')
     if (handlers) {
       ;(handlers as any).slice().forEach((handler: any) => handler(type, data as any))
     }
   }
 
-  private onBroadcastMessage(channelName: string): void {
+  private static onBroadcastMessage(channelName: string): void {
     NeosEmitter.broadcastChannel = new BroadcastChannel(`${channelName}`)
     NeosEmitter.broadcastChannel.onmessage = (msg: any) => {
       const { type, data } = msg?.data
-      this.trigger(type, data)
+      NeosEmitter.trigger(type, data)
     }
     NeosEmitter.broadcastChannel.onmessageerror = (err: any) => {
       throw new Error(`BroadcastChannel Error: ${err}`)
@@ -82,11 +82,11 @@ export default class NeosEmitter<Events extends Record<EventType, unknown>> {
     if (typeof handler !== 'function') {
       throw new TypeError('Event handler must be a function')
     }
-    const handlers: Array<GenericEventHandler> | undefined = this.all!.get(type)
+    const handlers: Array<GenericEventHandler> | undefined = NeosEmitter.allEvents!.get(type)
     if (handlers) {
       handlers.push(handler)
     } else {
-      this.all!.set(type, [handler] as EventHandlerList<Events[keyof Events]>)
+      NeosEmitter.allEvents!.set(type, [handler] as EventHandlerList<Events[keyof Events]>)
     }
     if (this.debug) NeosEmitter.logger('Subscribe', type)
     return this
@@ -121,7 +121,7 @@ export default class NeosEmitter<Events extends Record<EventType, unknown>> {
       throw new TypeError('Event type must be a string or symbol')
     }
 
-    this.trigger(type, data)
+    NeosEmitter.trigger(type, data)
     NeosEmitter.broadcast && NeosEmitter.broadcastChannel.postMessage({ type, data })
     if (this.debug) NeosEmitter.logger('Dispatch', type, data)
     return this
@@ -138,12 +138,12 @@ export default class NeosEmitter<Events extends Record<EventType, unknown>> {
    * @param handler
    */
   public off<Key extends keyof Events>(type: Key, handler?: GenericEventHandler): any {
-    const handlers: Array<GenericEventHandler> | undefined = this.all!.get(type)
+    const handlers: Array<GenericEventHandler> | undefined = NeosEmitter.allEvents!.get(type)
     if (handlers) {
       if (handler) {
         handlers.splice(handlers.indexOf(handler) >>> 0, 1)
       } else {
-        this.all!.set(type, [])
+        NeosEmitter.allEvents!.set(type, [])
       }
     }
     return this
@@ -153,8 +153,9 @@ export default class NeosEmitter<Events extends Record<EventType, unknown>> {
    * 销毁事件监听
    */
   public destroy(): void {
-    this.all!.clear()
+    NeosEmitter.allEvents!.clear()
     NeosEmitter.broadcast && NeosEmitter.broadcastChannel.close()
   }
 }
+
 export { NeosEmitter }

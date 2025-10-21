@@ -38,7 +38,7 @@ export default defineBuildConfig(<BuildConfig>{
   },
   replace: { // 替换配置
     __VERSION__: version,
-    __RELEASE_TIME__: String(+new Date())
+    __RELEASE_TIME__: String(new Date().toLocaleString())
   },
   // externals: [''],
   // peerDependencies: [''],

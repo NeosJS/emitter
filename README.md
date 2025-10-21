@@ -1,8 +1,12 @@
+<div align="center">
+
 # @neosjs/emitter
 
-![Npm Version][npm-version-image] ![Npm Week Downloads][npm-downloads-image-week] ![Npm Month Downloads][npm-downloads-image-month] ![Minzip][minzip] ![License][license-image] ![Emitter][emitter] ![Githu Ci][githu-ci]
-
 简易的事件订阅/发布器，可实现多窗口同步消息
+
+![Npm Version][npm-version-image] ![Npm Week Downloads][npm-downloads-image-week] ![Npm Month Downloads][npm-downloads-image-month] ![License][license-image] ![Emitter][emitter]
+
+</div>
 
 ## 安装
 
@@ -115,6 +119,4 @@ emitter.emit('test', 'hello world')
 [npm-downloads-image-week]: https://img.shields.io/npm/dw/@neosjs/emitter?style=flatt&colorA=2d333b&colorB=1fa669
 [npm-downloads-image-month]: https://img.shields.io/npm/dm/@neosjs/emitter?style=flat&colorA=2d333b&colorB=1fa669
 [license-image]: https://img.shields.io/npm/l/@neosjs/emitter?style=flat&colorA=2d333b&colorB=1fa669
-[minzip]: https://img.shields.io/bundlephobia/minzip/%40neosjs%2Femitter?style=flat&colorA=2d333b&colorB=1fa669
 [emitter]: https://img.shields.io/badge/NeosJS-emitter-1fa669?style=flat&colorA=2d333b&colorB=1fa669
-[githu-ci]: https://github.com/neosjs/starter-ts/workflows/CI/badge.svg
