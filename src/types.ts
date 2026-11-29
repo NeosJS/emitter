@@ -19,7 +19,7 @@ export interface EmitterOptions {
 // 约束使用 Record<keyof Events, unknown> 而不是 Record<EventType, unknown>，这样普通的 interface 也能作为事件表
 export interface Emitter<Events extends Record<keyof Events, unknown>> {
   version: string
-  release_time: string
+  releaseTime: string
   debug: boolean
 
   on: (<Key extends keyof Events>(type: Key, handler: Handler<Events[Key]>) => this) & ((type: '*', handler: WildcardHandler<Events>) => this)

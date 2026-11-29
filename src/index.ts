@@ -24,7 +24,7 @@ export default class NeosEmitter<
   private static broadcastChannel: BroadcastChannel | undefined // 广播通道
   private static allEvents: Map<EventType, AnyEventHandler[]> = new Map() // 事件监听
   public version: string = '__VERSION__'
-  public release_time: string = '__RELEASE_TIME__'
+  public releaseTime: string = '__RELEASE_TIME__'
   public debug: boolean = false
 
   constructor(options?: EmitterOptions) {
