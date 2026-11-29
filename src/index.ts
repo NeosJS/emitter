@@ -16,23 +16,32 @@ export interface EmitterOptions {
   debug?: boolean
 }
 
+const DEFAULT_CHANNEL_NAME = '@neosjs-broadcast-emitterevent' // 默认广播通道名称
+
 export default class NeosEmitter<Events extends Record<EventType, unknown>> {
   private static broadcast: boolean = false // 是否开启广播通道
-  private static broadcastChannel: BroadcastChannel // 广播通道
+  private static broadcastChannel: BroadcastChannel | undefined // 广播通道
   private static allEvents: EventHandlerMap<any> | undefined = new Map() // 事件监听
   public version: string = '__VERSION__'
   public release_time: string = '__RELEASE_TIME__'
   public debug: boolean = false
+
   constructor(options?: EmitterOptions) {
-    NeosEmitter.broadcast = (options?.broadcast ?? false) && NeosEmitter.isSupported() // 是否开启广播通道
-    const channelName = options?.channelName ?? '@neosjs-broadcast-emitterevent' // 广播通道名称
-    NeosEmitter.broadcast && NeosEmitter.onBroadcastMessage(channelName)
+    const broadcast = (options?.broadcast ?? false) && NeosEmitter.isSupported()
+    if (broadcast) {
+      const channelName = options?.channelName ?? DEFAULT_CHANNEL_NAME
+      // 同名通道直接复用，避免重复创建导致跨窗口消息被多次触发
+      if (NeosEmitter.broadcastChannel?.name !== channelName) {
+        NeosEmitter.broadcastChannel?.close()
+        NeosEmitter.onBroadcastMessage(channelName)
+      }
+    }
+    NeosEmitter.broadcast = broadcast
     this.debug = options?.debug ?? false
-    return this
   }
 
   private static isSupported(): boolean {
-    return window && 'BroadcastChannel' in window
+    return typeof BroadcastChannel !== 'undefined'
   }
 
   private static trigger<Events extends Record<EventType, unknown>>(type: keyof Events, data?: Events[keyof Events]): void {
@@ -48,22 +57,30 @@ export default class NeosEmitter<Events extends Record<EventType, unknown>> {
   }
 
   private static onBroadcastMessage(channelName: string): void {
-    NeosEmitter.broadcastChannel = new BroadcastChannel(`${channelName}`)
-    NeosEmitter.broadcastChannel.onmessage = (msg: any) => {
-      const { type, data } = msg?.data
+    const channel = new BroadcastChannel(channelName)
+    channel.onmessage = (event: MessageEvent) => {
+      const { type, data } = event.data ?? {}
+      // 只处理合法的事件消息(symbol 无法跨窗口传递，因此事件类型只可能是 string)
+      if (typeof type !== 'string') return
       NeosEmitter.trigger(type, data)
     }
-    NeosEmitter.broadcastChannel.onmessageerror = (err: any) => {
+    channel.onmessageerror = (err: MessageEvent) => {
       throw new Error(`BroadcastChannel Error: ${err}`)
     }
+    NeosEmitter.broadcastChannel = channel
   }
 
-  private static logger(type: string, eventName: string | symbol, data?: any): void {
-    if (typeof data === 'object') data = JSON.stringify(data)
-    if (typeof eventName === 'symbol') eventName = eventName.toString()
-    const eventData = data ? `Data: ${data}` : ''
+  private static logger(type: string, eventName: EventType, data?: unknown): void {
+    if (typeof data === 'object' && data !== null) {
+      try {
+        data = JSON.stringify(data)
+      } catch {
+        // 循环引用等无法序列化的数据，直接输出原值
+      }
+    }
+    const eventData = data === undefined ? '' : `, EventData: ${String(data)}`
     console.log(
-      `%c NeosEmitter:${type} %c EventName: ${eventName} ${eventData ? `, EventData: ${data}` : ''}`,
+      `%c NeosEmitter:${type} %c EventName: ${String(eventName)}${eventData}`,
       `background:#228be6;border:1px solid #228be6; padding: 1px; border-radius: 2px 0 0 2px; color: #fff;`,
       `border:1px solid #228be6; padding: 1px; border-radius: 0 2px 2px 0; color: #228be6;`
     )
@@ -99,9 +116,10 @@ export default class NeosEmitter<Events extends Record<EventType, unknown>> {
    * @param handler
    */
   public once<Key extends keyof Events>(type: Key, handler: Handler<Events[Key]>): any {
-    const wrapped = (data: Events[Key]): any => {
-      handler(data)
-      return this.off(type, wrapped)
+    const wrapped = (...args: any[]): any => {
+      // 先移除再执行，保证处理器内部再次触发同一事件时不会被重复调用
+      this.off(type, wrapped)
+      handler(...(args as [Events[Key]]))
     }
     return this.on(type, wrapped)
   }
@@ -122,7 +140,11 @@ export default class NeosEmitter<Events extends Record<EventType, unknown>> {
     }
 
     NeosEmitter.trigger(type, data)
-    NeosEmitter.broadcast && NeosEmitter.broadcastChannel.postMessage({ type, data })
+    // symbol 无法被结构化克隆，不能跨窗口传递
+    if (typeof type === 'string') {
+      const channel = NeosEmitter.broadcast ? NeosEmitter.broadcastChannel : undefined
+      channel?.postMessage({ type, data })
+    }
     if (this.debug) NeosEmitter.logger('Dispatch', type, data)
     return this
   }
@@ -139,13 +161,12 @@ export default class NeosEmitter<Events extends Record<EventType, unknown>> {
    */
   public off<Key extends keyof Events>(type: Key, handler?: GenericEventHandler): any {
     const handlers: Array<GenericEventHandler> | undefined = NeosEmitter.allEvents!.get(type)
-    if (handlers) {
-      if (handler) {
-        handlers.splice(handlers.indexOf(handler) >>> 0, 1)
-      } else {
-        NeosEmitter.allEvents!.set(type, [])
-      }
+    if (!handlers) return this
+    if (!handler) {
+      NeosEmitter.allEvents!.delete(type)
+      return this
     }
+    handlers.splice(handlers.indexOf(handler) >>> 0, 1)
     return this
   }
 
@@ -154,7 +175,9 @@ export default class NeosEmitter<Events extends Record<EventType, unknown>> {
    */
   public destroy(): void {
     NeosEmitter.allEvents!.clear()
-    NeosEmitter.broadcast && NeosEmitter.broadcastChannel.close()
+    NeosEmitter.broadcastChannel?.close()
+    NeosEmitter.broadcastChannel = undefined
+    NeosEmitter.broadcast = false
   }
 }
 
