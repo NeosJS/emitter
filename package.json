@@ -7,6 +7,10 @@
   "author": "听着情歌流泪",
   "license": "MIT",
   "homepage": "https://docs.neosjs.com/emitter",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NeosJS/emitter.git"
+  },
   "keywords": [
     "neosjs",
     "neos",

@@ -1,35 +1,167 @@
-name: Release
+# 发版轨道（@neosjs/emitter → npm）：手动派发或 v* 标签触发；
+# 标签发布成功后为该标签创建 GitHub Release（notes 取自 CHANGELOG.md 的
+# 对应版本段落，没有对应段落时回退 GitHub 自动生成的 notes；本地 release 只写
+# CHANGELOG 并推送标签，GitHub Release 在此处补建）。
+#
+# 与本地轨道的关系：本地 release 若已执行 npm publish，其推送的 v* 标签
+# 同样触发本轨道——「已发布检测」发现该版本已在 registry 时短路（跳过
+# 安装/门禁/构建/发布，仅补建 GitHub Release），因此本地 / CI 两条轨道
+# 可共存不双发（npm publish 对已发版本不幂等，会直接 403）。
+#
+# 发布凭据（Trusted Publishing，不使用长期 token，不受 2FA 影响）：npm 侧在
+# npmjs.com 包设置 → Trusted Publisher → GitHub Actions 配置 NeosJS / emitter /
+# release.yml；npm CLI（≥ 11.5.1）在 CI 里自动用 OIDC 向 npm 换取短期发布凭据。
+# npm 侧保存时不校验配置，问题只会在发布时暴露（排查见下方「发布失败排查提示」）。
+# 仓库是私有的，npm 不会为私有仓库生成 provenance，属预期。
 
-permissions:
-  id-token: write
-  contents: write
+name: Release Packages
 
 on:
+  workflow_dispatch:
   push:
-    tags:
-      - 'v*'
+    tags: ['v*']
+
+# gh release create 需要 contents:write（组织/仓库默认可能收窄为只读，
+# 显式声明最小权限面，不扩散到其它 scope）；
+# id-token:write 让 npm CLI（≥ 11.5.1，且 Node ≥ 22.14.0）能用 OIDC 向 npm
+# 换取短期发布凭据（Trusted Publishing），这是必需的权限
+permissions:
+  contents: write
+  id-token: write
 
 jobs:
-  release:
+  publish:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Set node
-        uses: actions/setup-node@v4
+      # Node 版本以 .nvmrc 为准：Trusted Publishing 要求 npm CLI >= 11.5.1 且
+      # Node >= 22.14.0，Node 24 自带的 npm 满足
+      - uses: actions/setup-node@v7
         with:
-          node-version: lts/*
-          registry-url: https://registry.npmjs.org/
+          node-version-file: .nvmrc
           cache: pnpm
+          registry-url: https://registry.npmjs.org/
 
-      - name: Create changelog
-        run: pnpm dlx changelogithub
-        continue-on-error: true
+      # 守卫：标签与 package.json 版本必须一致（版本号是发布与 Release notes
+      # 的依据，手打标签或漏 bump 在此拦截）
+      - name: 守卫（标签 ↔ 包版本一致）
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "${GITHUB_REF_NAME#v}" != "$VERSION" ]; then
+            echo "::error::标签 ${GITHUB_REF_NAME} 与 package.json 版本 ${VERSION} 不一致"
+            exit 1
+          fi
+
+      # 已发布检测（本地轨道短路门）：package.json 的版本已在 registry →
+      # 本地已发过，跳过安装/门禁/构建/发布，仅补建 GitHub Release。
+      # npm 传播有延迟（本地刚 publish 就推标签会短暂 404），最多重试
+      # 5 次 × 10s，仍查不到则按未发布走完整轨道
+      - name: 检测版本是否已在 registry
+        id: published
+        run: |
+          NAME=$(node -p "require('./package.json').name")
+          VERSION=$(node -p "require('./package.json').version")
+          REG=
+          for ATTEMPT in 1 2 3 4 5; do
+            REG=$(npm view "${NAME}@${VERSION}" version --registry=https://registry.npmjs.org/ 2>/dev/null || true)
+            if [ "$REG" = "$VERSION" ]; then
+              break
+            fi
+            echo "registry=${REG:-未发布} ≠ ${VERSION}（第 ${ATTEMPT} 次）"
+            [ "$ATTEMPT" = "5" ] || sleep 10
+          done
+          if [ "$REG" = "$VERSION" ]; then
+            echo "already=true" >> "$GITHUB_OUTPUT"
+            echo "${NAME}@${VERSION} 已在 registry（本地轨道已发布），仅补建 GitHub Release"
+          else
+            echo "already=false" >> "$GITHUB_OUTPUT"
+            echo "${NAME}@${VERSION} 未发布，走完整发布轨道"
+          fi
+
+      - name: Install dependencies
+        if: steps.published.outputs.already != 'true'
+        run: pnpm install --frozen-lockfile
+
+      # 打标签不会触发 ci.yml，这里是标签上唯一的质量关卡，因此门禁带上测试
+      - name: 门禁 (lint / typecheck / test)
+        if: steps.published.outputs.already != 'true'
+        run: pnpm lint && pnpm typecheck && pnpm vitest run
+
+      - name: Build
+        if: steps.published.outputs.already != 'true'
+        run: pnpm build
+
+      # 预发布版本（版本号含 `-`）不能占用 latest，否则 pnpm add 会装到
+      # 预发布包；dist-tag 取预发布标识（1.0.0-beta.1 → beta），与
+      # @neosjs/release 的 npm.tag 行为一致
+      - name: 发布到 npm
+        id: npm_publish
+        if: steps.published.outputs.already != 'true'
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          DIST_TAG=latest
+          case "$VERSION" in
+            *-*) DIST_TAG="${VERSION#*-}"; DIST_TAG="${DIST_TAG%%.*}" ;;
+          esac
+          npm publish --tag "$DIST_TAG"
+
+      # 发布失败的排查提示：npm 侧保存 Trusted Publisher 配置时不做校验，认证类报错
+      # 在 CI 里又很晦涩，把常见原因列出来。只在发布步骤失败时运行，只提示、不改变
+      # 失败结论
+      - name: 发布失败排查提示
+        if: failure() && steps.npm_publish.outcome == 'failure'
+        run: |
+          cat <<'EOF'
+          ::error::npm publish 失败，对照本步骤日志的「发布失败排查」处置
+          发布失败排查（ENEEDAUTH / Unable to authenticate 等）：
+            npm 侧 Trusted Publisher 配置与本仓库不一致（区分大小写，含 .yml 后缀）
+              → 核对 Organization / Repository / Workflow filename：NeosJS / emitter / release.yml
+            package.json 的 repository.url 与仓库不一致
+              → 必须指向 github.com/NeosJS/emitter（fork 后未改也会命中）
+            工作流缺少 id-token: write
+              → 该权限是 OIDC 换取短期凭据的前提，不能删
+            npm CLI / Node 版本过低
+              → Trusted Publishing 要求 npm CLI >= 11.5.1、Node >= 22.14.0
+                （以 .nvmrc 为准的 Node 24 满足）
+          EOF
+
+      # 为 v* 标签创建 GitHub Release：notes 取 CHANGELOG.md 里对应版本的段落
+      # （标题形如「## [1.0.3](对比链接) (2025-10-21)」，版本号可能带方括号）。
+      # 两条轨道都收口到这里：CI 刚发布成功，或已发布检测命中（本地轨道已发）；
+      # Release 已存在（重跑/重推同标签）则跳过保证可重入；
+      # CHANGELOG 无对应段落时回退 GitHub 自动生成的 notes（发布不留空壳）
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
         env:
-          GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::warning::Release ${TAG} 已存在，跳过创建"
+            exit 0
+          fi
+          # 预发布版本同样标记为 Pre-release，不被当作 Latest release
+          PRE=
+          case "$VERSION" in
+            *-*) PRE=--prerelease ;;
+          esac
+          NOTES_FILE=$(mktemp)
+          # CHANGELOG.md 由本地 @neosjs/release 生成：有对应段落则取之，没有则走下面的回退
+          if [ -f CHANGELOG.md ]; then
+            awk -v ver="$VERSION" '
+              BEGIN { gsub(/\./, "[.]", ver) }
+              $0 ~ "^## \\[?" ver "([\\] (]|$)" { found = 1; next }
+              found && /^## / { exit }
+              found { print }
+            ' CHANGELOG.md > "$NOTES_FILE"
+          fi
+          if [ -s "$NOTES_FILE" ]; then
+            gh release create "$TAG" --title "$TAG" $PRE --notes-file "$NOTES_FILE"
+          else
+            echo "::warning::CHANGELOG 未含 ${VERSION} 段落，回退自动生成 notes"
+            gh release create "$TAG" --title "$TAG" $PRE --generate-notes
+          fi
