@@ -45,14 +45,17 @@ export default class NeosEmitter<Events extends Record<EventType, unknown>> {
   }
 
   private static trigger<Events extends Record<EventType, unknown>>(type: keyof Events, data?: Events[keyof Events]): void {
-    let handlers = NeosEmitter.allEvents!.get(type)
-    if (handlers) {
-      ;(handlers as any).slice().forEach((handler: any) => handler(data as any))
+    let handlers = NeosEmitter.allEvents!.get(type) as Array<GenericEventHandler> | undefined
+    if (handlers?.length === 1) {
+      ;(handlers[0] as Handler<any>)(data as any)
+    } else if (handlers?.length) {
+      // 复制一份，避免处理器内部增删监听影响本次派发
+      for (const handler of handlers.slice()) (handler as Handler<any>)(data as any)
     }
 
-    handlers = NeosEmitter.allEvents!.get('*')
-    if (handlers) {
-      ;(handlers as any).slice().forEach((handler: any) => handler(type, data as any))
+    handlers = NeosEmitter.allEvents!.get('*') as Array<GenericEventHandler> | undefined
+    if (handlers?.length) {
+      for (const handler of handlers.slice()) (handler as WildcardHandler<any>)(type as any, data as any)
     }
   }
 
@@ -166,7 +169,10 @@ export default class NeosEmitter<Events extends Record<EventType, unknown>> {
       NeosEmitter.allEvents!.delete(type)
       return this
     }
-    handlers.splice(handlers.indexOf(handler) >>> 0, 1)
+    const index = handlers.indexOf(handler)
+    if (index === -1) return this
+    // 列表清空后保留空数组：反复订阅/退订时不用反复增删 Map 的条目
+    handlers.splice(index, 1)
     return this
   }
 
