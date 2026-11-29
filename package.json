@@ -2,7 +2,7 @@
   "name": "@neosjs/emitter",
   "type": "module",
   "version": "1.0.3",
-  "packageManager": "pnpm@9.10.0",
+  "packageManager": "pnpm@10.33.0",
   "description": "事件订阅/发布器，可实现多窗口同步消息",
   "author": "听着情歌流泪",
   "license": "MIT",
@@ -21,8 +21,9 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.mjs",
-      "require": "./dist/index.cjs"
-    }
+      "default": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json"
   },
   "main": "./dist/index.mjs",
   "module": "./dist/index.mjs",
@@ -39,7 +40,7 @@
     "dist"
   ],
   "engines": {
-    "node": ">=18.18.0"
+    "node": ">=24"
   },
   "scripts": {
     "build": "unbuild",

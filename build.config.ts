@@ -22,7 +22,7 @@ export default defineBuildConfig(<BuildConfig>{
   declaration: true,
   clean: true,
   rollup: {
-    emitCJS: true,
+    emitCJS: false,
     cjsBridge: true, // CommonJS 桥接
     inlineDependencies: true, // 内联依赖
     output: {
@@ -45,7 +45,7 @@ export default defineBuildConfig(<BuildConfig>{
   hooks: { // 钩子函数
     'rollup:done': async () => {
       await fs.rm(new URL('./dist/index.d.mts', import.meta.url))
-      await fs.rm(new URL('./dist/index.d.cts', import.meta.url))
+      // await fs.rm(new URL('./dist/index.d.cts', import.meta.url))
     }
   }
 })
